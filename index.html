@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="gu">
+<head>
+<meta charset="utf-8">
+<title>એરો પઝલ</title>
+<meta name="theme-color" content="#202437">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#f7f7f2;--ink:#202437;--dot:#c9c9bd;--bad:#e03a3a;--ok:#2f8f5b;--btn:#202437;--btnink:#f7f7f2;--muted:#6a6e85;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#15171f;--ink:#f1f1ea;--dot:#343848;--bad:#ff6b6b;--ok:#5fce93;--btn:#f1f1ea;--btnink:#15171f;--muted:#9a9fb8}}
+:root[data-theme="dark"]{--bg:#15171f;--ink:#f1f1ea;--dot:#343848;--bad:#ff6b6b;--ok:#5fce93;--btn:#f1f1ea;--btnink:#15171f;--muted:#9a9fb8}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font-family:"Noto Sans Gujarati","Shruti",system-ui,sans-serif}
+main{max-width:440px;margin:0 auto;padding:16px 14px 24px}
+.top{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}
+h1{font-size:26px;font-weight:800;margin:0}
+.hearts{font-size:22px;letter-spacing:2px}
+.info{display:flex;justify-content:space-between;color:var(--muted);margin-bottom:10px;font-weight:700}
+svg{display:block;width:100%;height:auto;overflow:hidden;touch-action:manipulation}
+g.a{cursor:pointer;transition:transform .5s ease-in}
+g.a line,g.a polyline{fill:none;stroke:var(--ink);stroke-width:7;stroke-linecap:round;stroke-linejoin:round}
+g.a polygon{fill:var(--ink)}
+g.a .hit{stroke:transparent;stroke-width:30}
+g.bad polyline:not(.hit){stroke:var(--bad)}
+g.bad polygon{fill:var(--bad)}
+g.shake{animation:sh .35s}
+@keyframes sh{0%,100%{transform:translateX(0)}25%{transform:translateX(-5px)}75%{transform:translateX(5px)}}
+.msg{min-height:30px;margin:12px 0 8px;font-weight:800;font-size:19px;text-align:center}
+.btn{display:none;width:100%;border:0;border-radius:12px;background:var(--btn);color:var(--btnink);font-family:inherit;font-weight:800;font-size:18px;padding:14px;cursor:pointer}
+.btn.show{display:block}
+.btn:focus-visible{outline:3px solid var(--bad);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){g.a{transition:none}g.shake{animation:none}}
+</style>
+</head>
+<body>
+<main>
+<div class="top"><h1>એરો પઝલ</h1><div class="hearts" id="hearts" aria-live="polite"></div></div>
+<div class="info"><span id="lvl"></span><span id="left"></span></div>
+<svg id="board" role="group" aria-label="તીરનું બોર્ડ"></svg>
+<div class="msg" id="msg" aria-live="polite">તીર પર ટેપ કરો, તે બહાર સરકી જશે.</div>
+<button class="btn" id="btn"></button>
+</main>
+<script>
+var C=40,DIRS=[[1,0],[-1,0],[0,1],[0,-1]];
+var svg=document.getElementById("board"),msg=document.getElementById("msg"),btn=document.getElementById("btn");
+var level=1,N=5,lives=3,arrows=[],over=false;
+try{var s=parseInt(localStorage.getItem("arrow-level"),10);if(s>0&&s<=20)level=s}catch(e){}
+var TIERS=["નોર્મલ","મીડિયમ","હાર્ડ","વેરી હાર્ડ"];
+function cfg(){var t=Math.floor((level-1)/5),st=(level-1)%5;return{n:[5,6,7,8][t]+(st>=3?1:0),a:[4,8,12,16][t]+st*2,l:[3,4,5,6][t]}}
+var CF=cfg();
+function rand(n){return Math.floor(Math.random()*n)}
+function shuffle(a){for(var i=a.length-1;i>0;i--){var j=rand(i+1),t=a[i];a[i]=a[j];a[j]=t}return a}
+function inb(x,y){return x>=0&&y>=0&&x<N&&y<N}
+function gen(){
+ var occ={},list=[],maxA=CF.a;
+ for(var t=0;t<1200&&list.length<maxA;t++){
+  var sx=rand(N),sy=rand(N);if(occ[sx+","+sy])continue;
+  var len=2+rand(CF.l-1),cells=[[sx,sy]],seen={},d=null,x=sx,y=sy;
+  seen[sx+","+sy]=1;
+  for(var i=1;i<len;i++){
+   var opts=DIRS.filter(function(v){var nx=x+v[0],ny=y+v[1];return inb(nx,ny)&&!occ[nx+","+ny]&&!seen[nx+","+ny]});
+   if(!opts.length)break;
+   var pick=null;
+   if(d&&Math.random()<0.6)pick=opts.filter(function(v){return v[0]===d[0]&&v[1]===d[1]})[0];
+   d=pick||opts[rand(opts.length)];
+   x+=d[0];y+=d[1];cells.push([x,y]);seen[x+","+y]=1;
+  }
+  if(cells.length<2)continue;
+  var rx=x+d[0],ry=y+d[1],clear=true;
+  while(inb(rx,ry)){if(occ[rx+","+ry]||seen[rx+","+ry]){clear=false;break}rx+=d[0];ry+=d[1]}
+  if(!clear)continue;
+  var id=list.length;
+  cells.forEach(function(c){occ[c[0]+","+c[1]]=id});
+  list.push({id:id,cells:cells,d:d,alive:true});
+ }
+ return list;
+}
+function draw(){
+ var h="",i,j;
+ for(i=0;i<N;i++)for(j=0;j<N;j++)h+='<circle cx="'+((i+.5)*C)+'" cy="'+((j+.5)*C)+'" r="2" fill="var(--dot)"/>';
+ arrows.forEach(function(a){
+  var pts=a.cells.map(function(c){return((c[0]+.5)*C)+","+((c[1]+.5)*C)}).join(" ");
+  var hd=a.cells[a.cells.length-1],cx=(hd[0]+.5)*C,cy=(hd[1]+.5)*C,dx=a.d[0],dy=a.d[1],px=-dy,py=dx;
+  var tip=[cx+dx*.46*C,cy+dy*.46*C],bx=cx+dx*.02*C,by=cy+dy*.02*C,w=.24*C;
+  var poly=tip.join(",")+" "+(bx+px*w)+","+(by+py*w)+" "+(bx-px*w)+","+(by-py*w);
+  h+='<g class="a" data-id="'+a.id+'"><polyline class="hit" points="'+pts+'"/><polyline points="'+pts+'"/><polygon points="'+poly+'"/></g>';
+ });
+ svg.setAttribute("viewBox","0 0 "+N*C+" "+N*C);
+ svg.innerHTML=h;
+ arrows.forEach(function(a){
+  a.el=svg.querySelector('g[data-id="'+a.id+'"]');
+  a.el.addEventListener("click",function(){tap(a)});
+ });
+}
+function status(){
+ var n=arrows.filter(function(a){return a.alive}).length,hs="";
+ for(var i=0;i<3;i++)hs+=i<lives?"❤️":"🤍";
+ document.getElementById("hearts").textContent=hs;
+ document.getElementById("lvl").textContent="સ્તર "+level+" · "+TIERS[Math.floor((level-1)/5)];
+ document.getElementById("left").textContent="બાકી તીર: "+n;
+ return n;
+}
+function tap(a){
+ if(over||!a.alive)return;
+ var owner={};
+ arrows.forEach(function(o){if(o.alive)o.cells.forEach(function(c){owner[c[0]+","+c[1]]=o.id})});
+ var hd=a.cells[a.cells.length-1],x=hd[0]+a.d[0],y=hd[1]+a.d[1],blk=null;
+ while(inb(x,y)){var o=owner[x+","+y];if(o!==undefined&&o!==a.id){blk=o;break}x+=a.d[0];y+=a.d[1]}
+ if(blk===null){
+  a.alive=false;
+  var dist=(N+8)*C;
+  a.el.style.transform="translate("+a.d[0]*dist+"px,"+a.d[1]*dist+"px)";
+  setTimeout(function(){a.el.remove()},520);
+  if(status()===0)win();
+ }else{
+  lives--;
+  var b=arrows[blk].el;
+  a.el.classList.add("shake");b.classList.add("bad");
+  setTimeout(function(){a.el.classList.remove("shake");b.classList.remove("bad")},450);
+  status();
+  if(lives<=0)lose();
+ }
+}
+function win(){
+ over=true;msg.style.color="var(--ok)";msg.textContent="શાબાશ! સ્તર "+level+" પૂરું થયું.";
+ var done=level>=20;if(done){level=1;msg.textContent="અભિનંદન! બધા 20 સ્તર પૂરા થયા. 🎉"}else{level++}try{localStorage.setItem("arrow-level",String(level))}catch(e){}
+ btn.textContent=done?"ફરી શરૂ કરો":"આગલું સ્તર";btn.className="btn show";
+}
+function lose(){
+ over=true;msg.style.color="var(--bad)";msg.textContent="હાર્ટ પૂરા થયા.";
+ btn.textContent="ફરી પ્રયત્ન કરો";btn.className="btn show";
+}
+function start(){
+ over=false;lives=3;CF=cfg();N=CF.n;
+ msg.style.color="";msg.textContent="તીર પર ટેપ કરો, તે બહાર સરકી જશે.";
+ btn.className="btn";
+ arrows=gen();draw();status();
+}
+btn.addEventListener("click",start);
+start();
+</script>
+</body>
+</html>
